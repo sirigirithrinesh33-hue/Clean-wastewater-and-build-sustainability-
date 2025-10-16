@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Clean & Build — Wastewater Game</title>
+<style>
+  :root{--green:#0b8a3e;--accent:#ff8c00;--bg:#f3fbff}
+  body{font-family:Inter,Arial,Helvetica,sans-serif;background:var(--bg);margin:0;padding:16px;color:#063047}
+  .container{max-width:900px;margin:0 auto}
+  h1{text-align:center;color:var(--green);margin:6px 0}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .panel{background:white;border-radius:16px;box-shadow:0 8px 20px rgba(6,48,71,0.12);padding:14px;flex:1;min-width:260px}
+  #game-area{height:260px;border-radius:14px;position:relative;overflow:hidden;background:linear-gradient(#a6d1ff,#ffffff)}
+  #water{position:absolute;left:0;right:0;bottom:0;height:100%;background:rgba(0,90,180,0.45);transition:height 0.3s ease-in-out}
+  .controls{display:flex;gap:12px;justify-content:center;margin-top:12px}
+  button{background:var(--green);color:white;border:none;padding:12px 16px;border-radius:12px;font-weight:600;cursor:pointer;transition:0.2s}
+  button.secondary{background:var(--accent)}
+  button:hover{transform:scale(1.05);opacity:0.9}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  .stat{background:#f1fdf6;padding:8px 10px;border-radius:10px;border:1px solid rgba(11,138,62,0.08);min-width:120px;text-align:center;box-shadow:inset 0 1px 3px rgba(0,0,0,0.05)}
+  #shop .item{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;border:1px solid #eef7f0;margin-bottom:10px;background:#f9fffa;transition:0.2s}
+  #shop .item:hover{background:#e8fff0}
+  input[type=text]{padding:8px;border-radius:8px;border:1px solid #cfe8ff;width:100%}
+  #leaderboard ol{padding-left:18px;margin:6px 0}
+  footer{font-size:13px;color:#4b6a72;text-align:center;margin-top:12px}
+  @media(max-width:520px){.row{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🌱 Clean & Build — Wastewater to Bioeconomy</h1>
+  <div class="row">
+    <div class="panel" style="flex:2">
+      <h3>Stage 1 — Clean the Water</h3>
+      <div id="game-area">
+        <div id="water"></div>
+      </div>
+      <div class="controls">
+        <button id="add-algae">🟢 Add Algae (+ Biomass)</button>
+        <button id="add-bacteria" class="secondary">🧫 Add Bacteria (+ Faster)</button>
+      </div>
+      <div class="stats" style="margin-top:12px;">
+        <div class="stat">💧 Pollution: <strong id="poll">100%</strong></div>
+        <div class="stat">🌿 Biomass: <strong id="biom">0</strong></div>
+        <div class="stat">👆 Clicks: <strong id="clicks">0</strong></div>
+      </div>
+      <div style="text-align:center;margin-top:10px"><small>Tip: Algae gives more biomass. Bacteria reduces pollution faster.</small></div>
+    </div>
+
+    <div class="panel" style="flex:1">
+      <h3>Stage 2 — Build the Bio-Economy</h3>
+      <div id="shop">
+        <div class="item"><div><strong>⚡ Bioethanol</strong><div style="font-size:12px;color:#405a5f">Cost: 10 biomass → Energy +15</div></div><div><button data-type="bioeth">Buy</button></div></div>
+        <div class="item"><div><strong>🧼 Biosurfactant</strong><div style="font-size:12px;color:#405a5f">Cost: 8 biomass → Cleaning +12</div></div><div><button data-type="biosurf">Buy</button></div></div>
+        <div class="item"><div><strong>🌱 Biofertilizer</strong><div style="font-size:12px;color:#405a5f">Cost: 6 biomass → Sustain +10</div></div><div><button data-type="fert">Buy</button></div></div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div class="stat">⚡ Energy: <strong id="energy">0</strong></div>
+        <div class="stat">🧼 Cleaning: <strong id="cleaning">0</strong></div>
+        <div class="stat">🌱 Sustain: <strong id="sustain">0</strong></div>
+      </div>
+
+      <div style="margin-top:12px">
+        <button id="finish" style="width:100%">✅ Finish & Score</button>
+        <button id="replay" style="width:100%;margin-top:8px;display:none;background:#0063a6">🔄 Play Again</button>
+      </div>
+
+      <hr />
+      <div>
+        <input id="player" type="text" placeholder="Enter name (for leaderboard)" />
+        <div style="margin-top:8px" id="final-info"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:12px">
+    <div class="panel">
+      <h3>🔔 Random Events</h3>
+      <div id="events">No events yet. Random events can speed up or slow cleaning.</div>
+    </div>
+    <div class="panel">
+      <h3>🏆 Leaderboard</h3>
+      <ol id="board"></ol>
+    </div>
+  </div>
+
+  <footer>📱 Scan QR on poster to play this game on your phone!</footer>
+</div>
+
+<script>
+// same JS logic as before, numbers tuned for better balance
+let pollution = 100;
+let biomass = 0;
+let clicks = 0;
+let stage = 1;
+let energy=0, cleaning=0, sustain=0;
+let eventTimer;
+
+const waterEl = document.getElementById('water');
+const pollEl = document.getElementById('poll');
+const biomEl = document.getElementById('biom');
+const clicksEl = document.getElementById('clicks');
+const eventsEl = document.getElementById('events');
+const energyEl = document.getElementById('energy');
+const cleaningEl = document.getElementById('cleaning');
+const sustainEl = document.getElementById('sustain');
+const finishBtn = document.getElementById('finish');
+const replayBtn = document.getElementById('replay');
+const playerInput = document.getElementById('player');
+
+function render() {
+  pollEl.innerText = Math.ceil(pollution) + '%';
+  biomEl.innerText = Math.floor(biomass);
+  clicksEl.innerText = clicks;
+  waterEl.style.height = (pollution) + '%';
+  energyEl.innerText = energy; cleaningEl.innerText = cleaning; sustainEl.innerText = sustain;
+}
+
+document.getElementById('add-algae').addEventListener('click',()=>{
+  if(stage!==1) return;
+  clicks++; biomass += 3; pollution -= 5; if(pollution<0) pollution=0; render(); checkStageComplete();
+});
+document.getElementById('add-bacteria').addEventListener('click',()=>{
+  if(stage!==1) return;
+  clicks++; biomass += 1; pollution -= 12; if(pollution<0) pollution=0; render(); checkStageComplete();
+});
+
+function randomEvent(){
+  if(stage!==1) return;
+  const roll = Math.random();
+  if(roll<0.15){ pollution += 10; eventsEl.innerText = '⚠️ Industrial discharge increased pollution!'; }
+  else if(roll<0.4){ biomass += 6; eventsEl.innerText = '✨ Sunlight boost — algae productivity increased! +6 biomass'; }
+  else { eventsEl.innerText = '🌤️ Calm conditions — no major event.'; }
+  if(pollution>100) pollution=100;
+  render();
+}
+
+function startEvents(){ clearInterval(eventTimer); eventTimer=setInterval(randomEvent,6000+Math.random()*3000); }
+
+function checkStageComplete(){
+  if(pollution<=0){ stage=2; eventsEl.innerText='✅ Water is clean — Stage 2 unlocked! Use biomass to build.'; render(); }
+}
+
+const shop=document.getElementById('shop');
+shop.addEventListener('click',e=>{
+  const btn=e.target.closest('button'); if(!btn) return; const t=btn.dataset.type;
+  if(t==='bioeth'){ if(biomass>=10){ biomass-=10; energy+=15; render(); eventsEl.innerText='Sold biomass for Bioethanol.';} else eventsEl.innerText='Not enough biomass.';}
+  if(t==='biosurf'){ if(biomass>=8){ biomass-=8; cleaning+=12; render(); eventsEl.innerText='Produced Biosurfactant.';} else eventsEl.innerText='Not enough biomass.';}
+  if(t==='fert'){ if(biomass>=6){ biomass-=6; sustain+=10; render(); eventsEl.innerText='Prepared Biofertilizer.';} else eventsEl.innerText='Not enough biomass.';}
+});
+
+finishBtn.addEventListener('click',()=>{
+  const eco=energy+cleaning+sustain;
+  const player=playerInput.value.trim()||'Anonymous';
+  document.getElementById('final-info').innerHTML=`<strong>${player}</strong> — Eco-Score: <strong>${eco}</strong>`;
+  saveScore(player,eco);
+  finishBtn.style.display='none'; replayBtn.style.display='block';
+});
+
+replayBtn.addEventListener('click',resetGame);
+function resetGame(){ pollution=100;biomass=0;clicks=0;stage=1;energy=0;cleaning=0;sustain=0;document.getElementById('final-info').innerHTML='';finishBtn.style.display='block';replayBtn.style.display='none';eventsEl.innerText='No events yet.';render();startEvents(); }
+
+function loadBoard(){ const raw=localStorage.getItem('cleanbuild_board'); return raw?JSON.parse(raw):[]; }
+function saveBoard(b){ localStorage.setItem('cleanbuild_board',JSON.stringify(b)); }
+function saveScore(name,score){ let b=loadBoard(); b.push({name,score,date:Date.now()}); b.sort((a,b2)=>b2.score-a.score); b=b.slice(0,8); saveBoard(b); renderBoard(); }
+function renderBoard(){ const list=loadBoard(); const el=document.getElementById('board'); el.innerHTML=''; list.forEach(it=>{ const li=document.createElement('li'); li.textContent=`${it.name}: ${it.score}`; el.appendChild(li); }); }
+
+render();startEvents();renderBoard();
+</script>
+</body>
+</html>
